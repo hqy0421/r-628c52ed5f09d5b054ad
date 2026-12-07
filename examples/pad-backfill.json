@@ -1,0 +1,19 @@
+{
+  "revision": 1,
+  "signals": [
+    {
+      "id": "l1-touch1-pad",
+      "source": "pad",
+      "lane": "L1",
+      "kind": "touch",
+      "raw": 1498
+    },
+    {
+      "id": "l2-touch1-pad",
+      "source": "pad",
+      "lane": "L2",
+      "kind": "touch",
+      "raw": 1520
+    }
+  ]
+}

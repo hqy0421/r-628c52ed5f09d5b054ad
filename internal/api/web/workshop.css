@@ -271,6 +271,107 @@ td button {
   stroke: #5152a1;
   fill: #5152a1;
 }
+.timeline-svg .signal-touch_before {
+  stroke: #2f6f8f;
+  fill: #2f6f8f;
+}
+.timeline-svg .signal-touch_after {
+  stroke: #0e4d6b;
+  fill: #0e4d6b;
+}
+.timeline-svg .signal-video_touch {
+  stroke: #2f6f8f;
+  fill: #2f6f8f;
+}
+.timeline-svg .bracket-band {
+  stroke: rgba(47, 111, 143, 0.35);
+}
+.timeline-svg .bracket-band.conflict {
+  stroke: rgba(160, 47, 30, 0.55);
+}
+.pick-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.4rem;
+}
+.pick-status {
+  font-size: 0.86rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.pick-status-inferred {
+  color: #0e4d6b;
+  font-weight: 680;
+}
+.evidence-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+td button.evidence-button {
+  min-height: 1.7rem;
+  padding: 0.05rem 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 620;
+  border-style: dashed;
+}
+td button.evidence-before {
+  color: #245a75;
+  border-color: #6fa3bd;
+  background: #eaf3f8;
+}
+td button.evidence-after {
+  color: #0e4d6b;
+  border-color: #3f7d9c;
+  background: #e2eef5;
+}
+.conflict-badge {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: #f7e3dd;
+  border: 1px solid #d08a78;
+  color: #8b2f20;
+  font-size: 0.76rem;
+  font-weight: 720;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.status-text.status-conflict {
+  color: #8b2f20;
+  font-weight: 720;
+}
+.status-text .conflict-badge {
+  margin-inline-start: 0.4rem;
+}
+.conflict-panel {
+  margin-block: 1rem 0.4rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid #d08a78;
+  border-left: 0.32rem solid #a02f1e;
+  border-radius: 0.4rem;
+  background: #fdf3f0;
+}
+.conflict-panel h3 {
+  color: #8b2f20;
+  margin-bottom: 0.5rem;
+}
+.conflict-list {
+  margin: 0;
+  padding-inline-start: 1.2rem;
+  display: grid;
+  gap: 0.55rem;
+}
+.conflict-item .conflict-head {
+  margin-bottom: 0.3rem;
+}
+.conflict-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
 .legend {
   padding: .55rem .8rem;
   background: #f3f8f8;

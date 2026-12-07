@@ -8,9 +8,16 @@ import (
 )
 
 type Pick struct {
-	Status     string   `json:"status"`
-	Signal     string   `json:"signal,omitempty"`
-	Candidates []string `json:"candidates,omitempty"`
+	Status string `json:"status"`
+	Signal string `json:"signal,omitempty"`
+	// Time is the composite endpoint interval when the pick is reconstructed
+	// from video brackets rather than from one signal.
+	Time       *domain.Bounds `json:"time,omitempty"`
+	Candidates []string       `json:"candidates,omitempty"`
+	// Brackets are the valid video touch brackets behind this boundary; each
+	// one retains both frame signal IDs.
+	Brackets []Bracket `json:"brackets,omitempty"`
+	Conflict *Conflict `json:"conflict,omitempty"`
 }
 
 type Boundary struct {
@@ -31,30 +38,51 @@ type Replay struct {
 
 func Build(t domain.Trial) Replay {
 	r := Replay{
-		Trial: t.ID, Revision: t.Revision,
+		Trial:        t.ID,
+		Revision:     t.Revision,
 		Observations: make([]clock.Observation, 0, len(t.Signals)),
 	}
 	mapper := clock.New(t)
+	sourceKind := make(map[string]domain.SourceKind, len(t.Sources))
+	for _, source := range t.Sources {
+		sourceKind[source.ID] = source.Kind
+	}
 	for _, signal := range t.Signals {
 		r.Observations = append(r.Observations, mapper.Project(signal))
 	}
 	sort.Slice(r.Observations, func(i, j int) bool {
 		return r.Observations[i].Signal.ID < r.Observations[j].Signal.ID
 	})
+	times := make(map[string]*domain.Bounds, len(r.Observations))
+	for _, o := range r.Observations {
+		times[o.Signal.ID] = o.Time
+	}
+
 	var starts []clock.Observation
 	byLane := make(map[string][]clock.Observation)
 	for _, o := range r.Observations {
-		if o.Signal.Kind == domain.Start && o.Time != nil {
-			starts = append(starts, o)
-		} else if o.Time != nil {
+		if o.Signal.Kind == domain.Start {
+			if o.Time != nil {
+				starts = append(starts, o)
+			}
+			continue
+		}
+		if o.Time != nil {
 			byLane[o.Signal.Lane] = append(byLane[o.Signal.Lane], o)
 		}
 	}
 	r.Start = pick(starts, nil)
 	for _, lane := range t.Lanes {
 		for i, w := range lane.Windows {
-			touches, leaves := candidates(byLane[lane.ID], w)
-			b := Boundary{Lane: lane.ID, Leg: i + 1, Window: w, Touch: pick(touches, &w)}
+			padTouches, leaves, sides := partitionWindow(byLane[lane.ID], sourceKind, w)
+			padPick := pick(padTouches, &w)
+			var padTime *domain.Bounds
+			if padPick.Signal != "" {
+				padTime = times[padPick.Signal]
+			}
+			brackets := buildBrackets(sides)
+			touch := ResolveTouch(padPick, padTime, brackets, lane.ID, i+1)
+			b := Boundary{Lane: lane.ID, Leg: i + 1, Window: w, Touch: touch}
 			if i < len(lane.Windows)-1 {
 				outgoing := pick(leaves, &w)
 				b.Leave = &outgoing
@@ -65,19 +93,31 @@ func Build(t domain.Trial) Replay {
 	return r
 }
 
-func candidates(observations []clock.Observation, window domain.Window) (touches, leaves []clock.Observation) {
+// partitionWindow assigns projected lane observations overlapping a planning
+// window to pad touches, video departures and video touch-bracket frames.
+func partitionWindow(observations []clock.Observation, sourceKind map[string]domain.SourceKind, w domain.Window) (
+	padTouches, leaves []clock.Observation, sides []frameSide,
+) {
 	for _, o := range observations {
-		// An observation interval is closed; a planning window is half-open.
-		if o.Time.Hi < window.From || o.Time.Lo >= window.To {
+		if !windowOverlaps(o.Time, w) {
 			continue
 		}
-		if o.Signal.Kind == domain.Touch {
-			touches = append(touches, o)
-		} else if o.Signal.Kind == domain.Leave {
+		signal := o.Signal
+		switch {
+		case signal.Kind == domain.Touch && sourceKind[signal.Source] == domain.Pad:
+			padTouches = append(padTouches, o)
+		case signal.Kind == domain.Leave && sourceKind[signal.Source] == domain.Video:
 			leaves = append(leaves, o)
+		case sourceKind[signal.Source] == domain.Video:
+			if role, ok := signal.FrameRole(); ok {
+				sides = append(sides, frameSide{observation: o, role: role})
+			} else if signal.Kind == domain.Touch {
+				// Untyped video touch frame; frame order supplies the side.
+				sides = append(sides, frameSide{observation: o})
+			}
 		}
 	}
-	return touches, leaves
+	return padTouches, leaves, sides
 }
 
 func pick(observations []clock.Observation, window *domain.Window) Pick {

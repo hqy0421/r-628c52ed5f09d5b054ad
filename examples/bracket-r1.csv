@@ -1,0 +1,7 @@
+trial,revision,lane,leg,kind,status,lower_ms,upper_ms,from_status,from_signal,to_status,to_signal
+bracket-practice,1,L1,1,swim,bounded,29950,29975,observed,horn,inferred,
+bracket-practice,1,L1,1,exchange,bounded,175,200,inferred,,observed,l1-leave
+bracket-practice,1,L1,2,swim,bounded,29850,29850,observed,l1-leave,observed,l1-touch2
+bracket-practice,1,L2,1,swim,bounded,30000,30025,observed,horn,inferred,
+bracket-practice,1,L2,1,exchange,bounded,175,200,inferred,,observed,l2-leave
+bracket-practice,1,L2,2,swim,bounded,30000,30000,observed,l2-leave,observed,l2-touch2

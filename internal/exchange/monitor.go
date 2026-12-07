@@ -10,6 +10,8 @@ type PickTally struct {
 	Observed  int `json:"observed"`
 	Missing   int `json:"missing"`
 	Ambiguous int `json:"ambiguous"`
+	Inferred  int `json:"inferred"`
+	Conflict  int `json:"conflict"`
 }
 
 func (t *PickTally) collect(p Pick) {
@@ -20,18 +22,24 @@ func (t *PickTally) collect(p Pick) {
 		t.Missing++
 	case "ambiguous":
 		t.Ambiguous++
+	case PickInferred:
+		t.Inferred++
+	}
+	if p.Conflict != nil {
+		t.Conflict++
 	}
 }
 
 type LaneMonitor struct {
-	Lane        string    `json:"lane"`
-	Planned     int       `json:"planned"`
-	Touches     PickTally `json:"touches"`
-	Leaves      PickTally `json:"leaves"`
-	SignalTotal int       `json:"signal_total"`
-	MappedTotal int       `json:"mapped_total"`
-	FirstWindow int64     `json:"first_window_start"`
-	LastWindow  int64     `json:"last_window_end"`
+	Lane              string    `json:"lane"`
+	Planned           int       `json:"planned"`
+	Touches           PickTally `json:"touches"`
+	Leaves            PickTally `json:"leaves"`
+	ExchangeConflicts int       `json:"exchange_conflicts"`
+	SignalTotal       int       `json:"signal_total"`
+	MappedTotal       int       `json:"mapped_total"`
+	FirstWindow       int64     `json:"first_window_start"`
+	LastWindow        int64     `json:"last_window_end"`
 }
 
 func AssessLanes(trial domain.Trial, replay Replay) []LaneMonitor {
@@ -54,6 +62,9 @@ func AssessLanes(trial domain.Trial, replay Replay) []LaneMonitor {
 		reports[i].Touches.collect(boundary.Touch)
 		if boundary.Leave != nil {
 			reports[i].Leaves.collect(*boundary.Leave)
+			if boundary.Touch.Conflict != nil {
+				reports[i].ExchangeConflicts++
+			}
 		}
 	}
 	for _, observation := range replay.Observations {

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 )
 
 const MaxCoordinate int64 = 1_000_000_000_000
@@ -25,6 +26,16 @@ const (
 	Start EventKind = "start"
 	Touch EventKind = "touch"
 	Leave EventKind = "leave"
+
+	// TouchBefore is a video frame recorded as the last frame on which the
+	// swimmer has not yet touched the wall (the front boundary of a bracket).
+	TouchBefore EventKind = "touch_before"
+	// TouchAfter is the next video frame, on which wall contact is already
+	// visible (the back boundary of a bracket).
+	TouchAfter EventKind = "touch_after"
+	// VideoTouch is a video touch frame whose bracket side is carried by
+	// Signal.TouchPhase/Signal.Phase ("before" or "after").
+	VideoTouch EventKind = "video_touch"
 )
 
 type Bounds struct {
@@ -51,6 +62,58 @@ type Signal struct {
 	Lane   string    `json:"lane,omitempty"`
 	Kind   EventKind `json:"kind"`
 	Raw    int64     `json:"raw"`
+
+	// TouchPhase marks the bracket side of a video touch frame when the
+	// signal keeps Kind "touch" (or uses Kind "video_touch"). Canonical
+	// encodings use TouchBefore/TouchAfter and leave these empty.
+	TouchPhase string `json:"touch_phase,omitempty"`
+	Phase      string `json:"phase,omitempty"`
+}
+
+// FrameRole returns "before" (last frame without wall contact) or "after"
+// (first frame showing contact) for a video touch-bracket frame. The second
+// result is false for ordinary pad touches, departures and starts.
+func (s Signal) FrameRole() (string, bool) {
+	switch s.Kind {
+	case TouchBefore:
+		return FrameBefore, true
+	case TouchAfter:
+		return FrameAfter, true
+	case Touch, VideoTouch:
+		return NormalizeFramePhase(firstNonEmpty(s.TouchPhase, s.Phase))
+	default:
+		return "", false
+	}
+}
+
+const (
+	FrameBefore = "before"
+	FrameAfter  = "after"
+)
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// NormalizeFramePhase accepts the common vocabularies used to label the two
+// sides of a video contact bracket.
+func NormalizeFramePhase(phase string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(phase)) {
+	case "before", "pre", "prev", "previous", "last", "last_frame", "no_touch",
+		"no-touch", "no_contact", "no-contact", "not_touch", "not-touch",
+		"untouched", "absent", "0":
+		return FrameBefore, true
+	case "after", "post", "next", "next_frame", "contact", "contacted", "touch",
+		"touched", "wall", "present", "1":
+		return FrameAfter, true
+	default:
+		return "", false
+	}
 }
 
 type Window struct {
@@ -131,12 +194,23 @@ func (t Trial) Validate() error {
 		}
 		seen[sig.ID] = true
 		kind := sources[sig.Source]
+		_, hasRole := sig.FrameRole()
+		phaseTagged := sig.TouchPhase != "" || sig.Phase != ""
+		if phaseTagged && !hasRole && sig.Kind != TouchBefore && sig.Kind != TouchAfter {
+			return invalid("signal %s: frame phase is only valid on video touch brackets", sig.ID)
+		}
 		switch {
 		case sig.Kind == Start && kind == Timer && sig.Lane == "":
-		case sig.Kind == Touch && kind == Pad && lanes[sig.Lane]:
-		case sig.Kind == Leave && kind == Video && lanes[sig.Lane]:
+		case sig.Kind == Touch && kind == Pad && lanes[sig.Lane] && !phaseTagged:
+			// Pad touches are the authoritative touch evidence; a frame-role
+			// tag only belongs to video bracket frames.
+		case sig.Kind == Leave && kind == Video && lanes[sig.Lane] && !phaseTagged:
+		case (sig.Kind == TouchBefore || sig.Kind == TouchAfter) &&
+			kind == Video && lanes[sig.Lane]:
+		case sig.Kind == VideoTouch && kind == Video && lanes[sig.Lane] && hasRole:
+		case sig.Kind == Touch && kind == Video && lanes[sig.Lane] && hasRole:
 		default:
-			return invalid("signal %s: source, event kind or lane disagree", sig.ID)
+			return invalid("signal %s: source, event kind, frame role or lane disagree", sig.ID)
 		}
 	}
 	return nil

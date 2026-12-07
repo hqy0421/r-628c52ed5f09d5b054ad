@@ -1,4 +1,4 @@
-import {bounds, element} from "./view.mjs";
+import {bounds, element, eventLabel} from "./view.mjs";
 
 const NS = "http://www.w3.org/2000/svg";
 const LEFT = 112;
@@ -118,6 +118,35 @@ function renderWindows(chart, ranges, positions, range, x) {
   }
 }
 
+function renderBrackets(chart, boundaries, positions, range, x) {
+  for (const item of boundaries) {
+    const brackets = item.touch?.brackets || [];
+    if (!brackets.length) {
+      continue;
+    }
+    const y = positions.get(item.lane) - 8;
+    const conflict = item.touch?.conflict;
+    for (const bracket of brackets) {
+      const edges = stops(range, x, bracket.range_ms.lo_ms, bracket.range_ms.hi_ms);
+      if (!edges) {
+        continue;
+      }
+      const [a, b] = edges;
+      const isConflict = conflict?.bracket &&
+        conflict.bracket.before_signal === bracket.before_signal &&
+        conflict.bracket.after_signal === bracket.after_signal;
+      const title = `${item.lane} leg ${item.leg}: inferred touch ${bracket.range_ms.lo_ms} to ${bracket.range_ms.hi_ms} ms ` +
+        `between ${bracket.before_signal} (last frame without contact) and ${bracket.after_signal} (contact frame)` +
+        (isConflict ? "; pad evidence is incompatible" : "");
+      chart.append(svg("line", {
+        x1: a, x2: b, y1: y, y2: y,
+        class: `bracket-band${isConflict ? " conflict" : ""}`,
+        "stroke-width": 7, "stroke-linecap": "round",
+      }, title));
+    }
+  }
+}
+
 function renderObservations(chart, observations, positions, range, x) {
   for (const {signal, time} of observations.slice(0, MAX_SIGNALS)) {
     const edges = stops(range, x, time.lo_ms, time.hi_ms);
@@ -127,7 +156,7 @@ function renderObservations(chart, observations, positions, range, x) {
     const [a, b] = edges;
     const y = positions.get(signal.lane ?? "") + (signal.kind === "leave" ? 9 : -8);
     const css = `signal-${signal.kind}`;
-    const label = `${signal.id} · ${signal.kind} · ${bounds(time)}`;
+    const label = `${signal.id} · ${eventLabel(signal.kind)} · ${bounds(time)}`;
     if (b - a <= 1) {
       chart.append(svg("circle", {cx: a, cy: y, r: 3, class: css}, label));
     } else {
@@ -166,13 +195,14 @@ export function renderTimeline(out, replay, laneReports, lane, fit) {
   renderAxis(chart, range, x, height);
   const positions = laneOffsets(chart, tracks);
   renderWindows(chart, windows, positions, range, x);
+  renderBrackets(chart, windows, positions, range, x);
   const visible = observations.filter(({time}) => stops(range, x, time.lo_ms, time.hi_ms));
   renderObservations(chart, visible, positions, range, x);
   const scroller = element("div", undefined, "scroller");
   scroller.tabIndex = 0;
   scroller.append(chart);
   const legend = element("p",
-    "Pale blocks show planned windows. Green marks are touches, orange marks are departures, and violet marks are starts.",
+    "Pale blocks show planned windows. Green marks are pad touches, orange marks are departures, violet marks are starts, and blue frame pairs bracket a video-only touch; the blue band is the inferred range (red means the backfilled pad disagrees).",
     "legend",
   );
   scroller.append(legend);

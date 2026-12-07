@@ -10,10 +10,11 @@ import (
 )
 
 type Measurement struct {
-	Status string         `json:"status"`
-	Time   *domain.Bounds `json:"duration,omitempty"`
-	From   exchange.Pick  `json:"from"`
-	To     exchange.Pick  `json:"to"`
+	Status   string             `json:"status"`
+	Time     *domain.Bounds     `json:"duration,omitempty"`
+	From     exchange.Pick      `json:"from"`
+	To       exchange.Pick      `json:"to"`
+	Conflict *exchange.Conflict `json:"conflict,omitempty"`
 }
 
 type Split struct {
@@ -24,12 +25,17 @@ type Split struct {
 }
 
 type Review struct {
-	Replay exchange.Replay `json:"replay"`
-	Splits []Split         `json:"splits"`
+	Replay    exchange.Replay     `json:"replay"`
+	Splits    []Split             `json:"splits"`
+	Conflicts []exchange.Conflict `json:"conflicts,omitempty"`
 }
 
 func Assemble(replay exchange.Replay) Review {
-	result := Review{Replay: replay, Splits: make([]Split, 0, len(replay.Boundaries))}
+	result := Review{
+		Replay:    replay,
+		Splits:    make([]Split, 0, len(replay.Boundaries)),
+		Conflicts: make([]exchange.Conflict, 0),
+	}
 	times := make(map[string]*domain.Bounds)
 	for _, observation := range replay.Observations {
 		times[observation.Signal.ID] = observation.Time
@@ -46,6 +52,14 @@ func Assemble(replay exchange.Replay) Review {
 		}
 		if b.Leave != nil {
 			gap := difference(times, b.Touch, *b.Leave, true)
+			if b.Touch.Conflict != nil {
+				// The pad and the video bracket disagree about this touch; the
+				// handover interval must carry the conflict even though its
+				// numeric bounds are still computed from the selected pad.
+				gap.Status = exchange.MeasurementEvidenceConflict
+				gap.Conflict = b.Touch.Conflict
+				result.Conflicts = append(result.Conflicts, *b.Touch.Conflict)
+			}
 			split.Exchange = &gap
 			starts[b.Lane] = *b.Leave
 		}
@@ -54,9 +68,18 @@ func Assemble(replay exchange.Replay) Review {
 	return result
 }
 
+// endpointTime resolves the interval of a pick: a composite bracket pick
+// carries its own inferred range; ordinary picks reference one observation.
+func endpointTime(times map[string]*domain.Bounds, pick exchange.Pick) *domain.Bounds {
+	if pick.Time != nil {
+		return pick.Time
+	}
+	return times[pick.Signal]
+}
+
 func difference(times map[string]*domain.Bounds, from, to exchange.Pick, signed bool) Measurement {
 	m := Measurement{Status: "unresolved", From: from, To: to}
-	a, b := times[from.Signal], times[to.Signal]
+	a, b := endpointTime(times, from), endpointTime(times, to)
 	if a == nil || b == nil {
 		return m
 	}

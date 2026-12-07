@@ -98,7 +98,7 @@ function render(result) {
     jump("overview");
     status("", false, byID("add-finding"));
   }
-  writeOverview({summary: byID("summary"), lanes: byID("lanes"), splits: byID("splits")}, result, id => {
+  writeOverview({summary: byID("summary"), lanes: byID("lanes"), conflicts: byID("conflicts"), splits: byID("splits")}, result, id => {
     jump("observations");
     observations.choose(id);
   });

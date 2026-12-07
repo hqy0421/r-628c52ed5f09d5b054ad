@@ -87,6 +87,9 @@ export function labelStatus(status) {
     awaiting_marks: "Awaiting marks",
     bounded: "Bounded",
     ambiguous: "Ambiguous",
+    conflict: "Conflict",
+    evidence_conflict: "Evidence conflict",
+    inferred: "Video bracket inferred",
     interpolated: "Between marks",
     mapped: "Mapped",
     missing: "Missing",
@@ -98,6 +101,21 @@ export function labelStatus(status) {
     uncalibrated: "Missing marks",
     unresolved: "Unresolved",
   })[status] || status;
+}
+
+export function eventLabel(kind) {
+  return ({
+    start: "Start",
+    touch: "Pad touch",
+    leave: "Block leave",
+    touch_before: "Video frame · no touch yet",
+    touch_after: "Video frame · contact visible",
+    video_touch: "Video touch frame",
+  })[kind] || kind;
+}
+
+export function isConflictStatus(status) {
+  return typeof status === "string" && status.includes("conflict");
 }
 
 export function queryPath(path, query) {

@@ -1,4 +1,4 @@
-import {bounds, button, definitions, element, fillSelect, labelStatus, queryPath, table, trialPath} from "./view.mjs";
+import {bounds, button, definitions, element, eventLabel, fillSelect, labelStatus, queryPath, table, trialPath} from "./view.mjs";
 
 const PAGE_SIZE = 25;
 
@@ -78,7 +78,7 @@ export class ObservationsView {
         this.details.focus();
       });
       inspect.setAttribute("aria-pressed", String(this.selected === signal.id));
-      return [inspect, signal.lane, signal.source, signal.kind, signal.raw, bounds(item.time), labelStatus(item.status)];
+      return [inspect, signal.lane, signal.source, eventLabel(signal.kind), signal.raw, bounds(item.time), labelStatus(item.status)];
     });
     this.result.replaceChildren(table(
       ["Signal", "Lane", "Source", "Event", "Original reading", "Reference", "Mapping"],
@@ -115,18 +115,38 @@ export class ObservationsView {
       return;
     }
     const {signal, time} = item;
+    const role = frameRoleText(signal);
+    const entries = [
+      ["Original reading", signal.raw],
+      ["Event", eventLabel(signal.kind)],
+      ["Source", signal.source],
+      ["Lane", signal.lane ?? "Reference start"],
+      ["Reference interval", bounds(time)],
+      ["Clock status", labelStatus(item.status)],
+      ["Calibration marks", item.marks?.join(", ") || "—"],
+    ];
+    if (role) {
+      entries.splice(4, 0, ["Video bracket role", role]);
+    }
     this.details.tabIndex = -1;
     this.details.replaceChildren(
       element("h3", `Signal ${signal.id}`),
-      definitions([
-        ["Original reading", signal.raw],
-        ["Source", signal.source],
-        ["Lane", signal.lane ?? "Reference start"],
-        ["Reference interval", bounds(time)],
-        ["Clock status", labelStatus(item.status)],
-        ["Calibration marks", item.marks?.join(", ") || "—"],
-      ]),
+      definitions(entries),
     );
   }
+}
+
+function frameRoleText(signal) {
+  if (signal.kind === "touch_before") {
+    return "Front boundary: last frame showing no wall contact";
+  }
+  if (signal.kind === "touch_after") {
+    return "Back boundary: next frame showing wall contact";
+  }
+  const phase = signal.touch_phase || signal.phase;
+  if (phase && (signal.kind === "video_touch" || signal.kind === "touch")) {
+    return `Video touch bracket frame, labelled "${phase}"`;
+  }
+  return "";
 }
 
